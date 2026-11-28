@@ -35,7 +35,12 @@ async def chat_completions(
     embedding = embedder.embed(last_prompt)
 
     # 3. Check semantic cache
-    cached_hit = semantic_cache.search(embedding)
+    try:
+        cached_hit = semantic_cache.search(embedding)
+    except Exception as exc:
+        # Cache search failed (e.g. Redis down) — treat as a miss, don't crash the request
+        logger.error(f"Cache search error: {exc}", exc_info=True)
+        cached_hit = None
 
     if cached_hit:
         # Return cached response instantly
@@ -50,11 +55,14 @@ async def chat_completions(
     # 4. Cache Miss: Forward to upstream LLM
     upstream_url = f"{settings.upstream_base_url}/v1/chat/completions"
 
-    # Extract original headers, but update Host and potentially Authorization
-    headers = dict(proxy_request.headers)
-    headers.pop("host", None)
+    # Build fresh headers for the upstream request
+    # We don't copy headers from the original request to avoid Content-Length conflicts
+    # and other header conflicts since httpx.json= sets Content-Type and Content-Length automatically
+    headers = {}
     if settings.upstream_api_key:
         headers["Authorization"] = f"Bearer {settings.upstream_api_key}"
+    # Set Content-Type since we're sending JSON
+    headers["Content-Type"] = "application/json"
 
     # Prepare payload for upstream
     payload = request.model_dump(exclude_none=True)
@@ -75,7 +83,11 @@ async def chat_completions(
 
     # 5. Store in cache asynchronously
     # (Simplified: in production, use BackgroundTasks or a task queue)
-    semantic_cache.store(last_prompt, embedding, response_json)
+    try:
+        semantic_cache.store(last_prompt, embedding, response_json)
+    except Exception as exc:
+        # Log but don't fail the request — cache is best-effort
+        logger.error(f"Failed to store response in cache: {exc}", exc_info=True)
 
     return JSONResponse(
         content=response_json,

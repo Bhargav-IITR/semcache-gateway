@@ -93,7 +93,7 @@ async def run_benchmark():
     if all_latencies_hit:
         print(f"Avg Latency (Cache HIT):            {np.mean(all_latencies_hit):.2f}ms")
         speedup = np.mean(all_latencies_miss) / np.mean(all_latencies_hit)
-        print(f"Speedup Factor:                     {speedup:.2fx} faster")
+        print(f"Speedup Factor:                     {speedup:.2f}x faster")
 
     hit_rate = len(all_latencies_hit) / (len(results_p2) + len(results_p3)) * 100
     print(f"Cache Hit Rate (Phases 2 & 3):      {hit_rate:.1f}%")
